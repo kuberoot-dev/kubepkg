@@ -330,6 +330,9 @@ containerd and Talos settings that send image pulls to the mirror.`,
 			}
 			out := cmd.OutOrStdout()
 			fmt.Fprintf(out, "verified and imported %d packages: %d charts, %d package trees, %d images into %s\n", len(v.Manifest.Packages), res.Charts, res.Trees, res.Images, mirror)
+			for _, r := range v.Manifest.Repositories {
+				fmt.Fprintf(out, "repository %s: %s\n", r.Name, res.Repositories[r.Name])
+			}
 			if site != "" {
 				var names []string
 				for _, r := range v.Manifest.Repositories {
@@ -361,7 +364,7 @@ containerd and Talos settings that send image pulls to the mirror.`,
 		},
 	}
 	cmd.Flags().StringVar(&mirror, "mirror", "", "oci:// registry path to copy into, the operator's mirror")
-	cmd.Flags().StringVar(&site, "site", "", "directory for the repositories' files, to serve over HTTP")
+	cmd.Flags().StringVar(&site, "site", "", "directory for the repositories' files, to serve over HTTP as well as from the mirror")
 	cmd.Flags().StringVar(&nodeConfig, "node-config", "", "directory for containerd hosts.toml files and a Talos patch that send image pulls to the mirror")
 	cmd.Flags().StringVar(&workDir, "work-dir", "", "where to unpack the bundle (default: the system temporary directory)")
 	cmd.Flags().StringVar(&registryConfig, "registry-config", "", "Docker config file with credentials for the mirror registry")

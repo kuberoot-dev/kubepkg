@@ -116,11 +116,30 @@ func (c *HTTPCache) fetch(ctx context.Context, u string) ([]byte, error) {
 // schemes, e.g. for an internal artifact store.
 type Fetchers map[string]IndexFetcher
 
+// OCIFetcher fetches a repository's files from an OCI registry, where
+// kubepkg bundle import puts them in a mirror: oci://<registry>/<repository>:<tag>/index.yaml
+// (see source.ParseFileURL). Files carries the registry transport; nil
+// reaches registries anonymously and with TLS, except the hosts a
+// Repository lists in plainHTTPRegistries.
+type OCIFetcher struct {
+	Files *source.Fetcher
+}
+
+// FetchIndex implements IndexFetcher.
+func (f OCIFetcher) FetchIndex(ctx context.Context, u string) ([]byte, error) {
+	files := f.Files
+	if files == nil {
+		files = &source.Fetcher{}
+	}
+	return files.FetchFile(ctx, u, maxIndexBytes)
+}
+
 // DefaultFetchers handle http:// and https://, asking the server whether
-// an index changed before downloading it again.
+// an index changed before downloading it again, and oci:// for a
+// repository kept in a registry.
 func DefaultFetchers() Fetchers {
 	f := HTTPFetcher{Cache: &HTTPCache{}}
-	return Fetchers{"http": f, "https": f}
+	return Fetchers{"http": f, "https": f, "oci": OCIFetcher{}}
 }
 
 // Fetch downloads the index at u with the fetcher for its scheme.

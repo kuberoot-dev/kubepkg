@@ -60,6 +60,10 @@ type ImportResult struct {
 	Charts, Trees, Images int
 	// Registries are the image registries the mirror now stands in for.
 	Registries []string
+	// Repositories are the URLs, by repository name, of the repositories'
+	// files in the mirror (see source.MirrorIndexURL): a Repository with
+	// that URL needs nothing but the registry.
+	Repositories map[string]string
 }
 
 // Import copies a verified bundle into the mirror registry and writes the
@@ -120,6 +124,29 @@ func Import(ctx context.Context, v *Verified, o ImportOptions) (*ImportResult, e
 		res.Registries = append(res.Registries, r)
 	}
 	sort.Strings(res.Registries)
+	res.Repositories = map[string]string{}
+	for _, r := range v.Manifest.Repositories {
+		files := map[string][]byte{}
+		for _, f := range r.Files {
+			src, err := safePath(filepath.Join(v.Dir, repositoriesDir, r.Name), f)
+			if err != nil {
+				return nil, err
+			}
+			if files[f], err = os.ReadFile(src); err != nil {
+				return nil, err
+			}
+		}
+		u := source.MirrorIndexURL(mirror, r.URL)
+		ref, _, err := source.ParseFileURL(u)
+		if err != nil {
+			return nil, err
+		}
+		// The tag moves with every import: it holds the newest index.
+		if _, err := source.PushFiles(ctx, files, "oci://"+ref, o.Push); err != nil {
+			return nil, fmt.Errorf("repository %s: %w", r.Name, err)
+		}
+		res.Repositories[r.Name] = u
+	}
 	if o.SiteDir != "" {
 		// The bill of materials goes next to the repositories, as the
 		// record of what entered the air gap.
