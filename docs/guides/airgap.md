@@ -11,9 +11,7 @@ flowchart LR
   C -->|bundle.tar| I
   subgraph in[Air gap]
     I[kubepkg bundle import<br/>checks signatures and digests] --> M[(Mirror registry)]
-    I --> S[Web server<br/>signed index]
-    O[kubepkg operator] --> M
-    O --> S
+    O[kubepkg operator] -->|charts, signed index| M
     N[Nodes] -->|image pulls| M
   end
 ```
@@ -60,7 +58,7 @@ kubepkg bundle inspect platform-2026-10.tar
 
 ## 3. Import inside the air gap
 
-You need an OCI registry, such as Harbor, Zot, `registry:2` or your cloud's own, and a web server for static files. Move the bundle across the gap, then:
+You need an OCI registry, such as Harbor, Zot, `registry:2` or your cloud's own. Nothing else: the repository's own files go into the registry too. Move the bundle across the gap, then:
 
 ```bash
 kubepkg bundle import platform-2026-10.tar \
@@ -72,7 +70,8 @@ kubepkg bundle import platform-2026-10.tar \
 
 - `--public-key` (or `--root-key`) are the keys you trust. Bring them across the gap separately from the bundle, for example in your configuration management.
 - `--mirror` is the registry path everything is copied into. Each location keeps its own place under it: `ghcr.io/org/packages/cdi` becomes `registry.internal/kubepkg/ghcr.io/org/packages/cdi`, and `quay.io/jetstack/cert-manager-controller` becomes `registry.internal/kubepkg/quay.io/jetstack/cert-manager-controller`. Copies keep their digests.
-- `--site` receives each repository's files unchanged, `<site>/<repository>/index.yaml` and its signatures. Serve the directory over HTTP.
+- The repository's files (`index.yaml`, its signatures and roots) go into the mirror unchanged as one artifact, under the repository's own place tagged `index`: `https://kuberoot-dev.github.io/kubepkg-recipes/index.yaml` becomes `oci://registry.internal/kubepkg/kuberoot-dev.github.io/kubepkg-recipes:index/index.yaml`. Import prints this URL for each repository. Every import moves the tag to the newest index.
+- `--site` (optional) also writes each repository's files to a directory, `<site>/<repository>/index.yaml` and its signatures, for clusters that should read the index from a web server instead.
 - `--node-config` writes the settings that make the nodes pull images from the mirror. See step 5.
 
 Importing a newer bundle into the same mirror adds to it, and anything already there is skipped by digest.
@@ -83,7 +82,7 @@ Importing a newer bundle into the same mirror adds to it, and anything already t
 mirror: oci://registry.internal/kubepkg
 repositories:
   - name: main
-    url: https://www.internal/packages/main/index.yaml
+    url: oci://registry.internal/kubepkg/kuberoot-dev.github.io/kubepkg-recipes:index/index.yaml
     publicKeys:
       - |
         -----BEGIN PUBLIC KEY-----
@@ -95,7 +94,7 @@ helm install kubepkg oci://registry.internal/kubepkg/ghcr.io/kuberoot-dev/charts
   -n kubepkg-system --create-namespace -f values.yaml
 ```
 
-With `mirror` set, the operator fetches every chart and package tree from the mirror and from nowhere else. A mirror without TLS goes in `plainHTTPRegistries` (host or host:port). Package specs keep their original locations, so revisions do not change when you turn the mirror on. The cluster checks the index served from your web server with the same keys, and checks every chart against its pinned digest.
+With `mirror` set, the operator fetches every chart and package tree from the mirror and from nowhere else. A repository URL `oci://<registry>/<repository>:<tag>/<file>` is read from a registry: everything up to the tag is the artifact, the rest is the file in it, and the files next to the index (`index.yaml.sig`, `root/1.yaml`) resolve as they would over HTTP. A mirror without TLS goes in `plainHTTPRegistries` (host or host:port); the repository's own files are fetched with the same setting. Package specs keep their original locations, so revisions do not change when you turn the mirror on. The cluster checks the index from the mirror (or your web server) with the same keys, and checks every chart against its pinned digest.
 
 kubepkg's own chart and operator image are artifacts like any other. Copy them into the mirror once, with `oras cp` or your registry's replication, or add them to the bundle from a repository that packages kubepkg itself.
 
@@ -135,4 +134,4 @@ Choose the repository's `--expires` with your transfer cycle in mind. Plain-key 
 - [ ] The repository keys came across the air gap separately from the bundle.
 - [ ] kubepkg's own chart and image are in the mirror.
 - [ ] Nodes pull through the mirror: containerd `hosts.toml` or the Talos patch is applied.
-- [ ] The web server serves `<site>/<repository>/` over HTTP or HTTPS, and the chart's `repositories` point there.
+- [ ] The chart's `repositories` point at the URLs import printed (or at a web server serving `--site`).

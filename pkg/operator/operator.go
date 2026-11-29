@@ -199,6 +199,23 @@ func (o *Options) BindFlags(fs *flag.FlagSet) {
 	fs.DurationVar(&o.RetryBackoffMax, "retry-backoff-max", o.RetryBackoffMax, "longest wait between tries of a failed install or upgrade")
 }
 
+// indexFetchers gives the default oci:// index fetcher the operator's
+// registry settings, so a repository in a mirror is reached with the same
+// credentials and plain HTTP hosts as its charts. A fetcher a distribution
+// set itself is kept.
+func indexFetchers(fetchers repo.Fetchers, env Env) repo.Fetchers {
+	f, ok := fetchers["oci"].(repo.OCIFetcher)
+	if !ok || f.Files != nil {
+		return fetchers
+	}
+	out := repo.Fetchers{}
+	for scheme, fetcher := range fetchers {
+		out[scheme] = fetcher
+	}
+	out["oci"] = repo.OCIFetcher{Files: env.fetcher()}
+	return out
+}
+
 // fetcher downloads charts and package trees with the operator's
 // registry settings.
 func (env Env) fetcher() *source.Fetcher {
@@ -340,7 +357,7 @@ func Run(ctx context.Context, cfg *rest.Config, o *Options) error {
 	if err != nil {
 		return err
 	}
-	repos := &controller.Repositories{Store: repo.NewStore(), Fetchers: o.IndexFetchers, Policy: o.Policy, PlainHTTP: plainHTTP}
+	repos := &controller.Repositories{Store: repo.NewStore(), Fetchers: indexFetchers(o.IndexFetchers, Env{Config: cfg, Options: o, PlainHTTPRegistries: plainHTTP}), Policy: o.Policy, PlainHTTP: plainHTTP}
 	r := &controller.PackageReconciler{
 		Client:       mgr.GetClient(),
 		Profile:      o.Profile,

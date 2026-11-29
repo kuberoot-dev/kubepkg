@@ -113,7 +113,7 @@ kubepkg bundle import <file.tar> --mirror oci://<registry>/<path> --public-key <
       --registry-config string   Docker config file with credentials for the mirror registry
       --root-key stringArray     trust a repository with a root of trust through this pinned root key file (repeatable)
       --root-threshold int32     how many pinned root keys must have signed version 1 of the root (default 1)
-      --site string              directory for the repositories' files, to serve over HTTP
+      --site string              directory for the repositories' files, to serve over HTTP as well as from the mirror
       --work-dir string          where to unpack the bundle (default: the system temporary directory)
 ```
 

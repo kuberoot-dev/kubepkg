@@ -34,6 +34,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/kuberoot-dev/kubepkg/api/v1"
+	"github.com/kuberoot-dev/kubepkg/pkg/source"
 )
 
 // Roles a root delegates.
@@ -479,6 +480,8 @@ func LoadRepository(ctx context.Context, fetchers Fetchers, spec v1.RepositorySp
 		trust Trust
 		err   error
 	)
+	// The repository's own files may live on a registry it lists as plain HTTP.
+	ctx = source.WithPlainHTTP(ctx, spec.PlainHTTPRegistries)
 	if t := spec.Trust; t != nil {
 		trust = Trust{RootKeys: t.RootKeys, RootThreshold: int(t.RootThreshold), RootVersion: int(status.RootVersion), RootDigest: status.RootDigest}
 		idx, raw, trust, err = LoadIndexWithRoot(ctx, fetchers, spec.URL, trust, now)

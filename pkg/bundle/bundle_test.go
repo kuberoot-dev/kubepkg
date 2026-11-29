@@ -288,6 +288,16 @@ func TestBundleRoundTripIntoAMirror(t *testing.T) {
 	if err != nil || len(idx.Packages["app"].Versions) != 1 {
 		t.Fatalf("site index: %v", err)
 	}
+	// The mirror alone serves the signed index too: a Repository with the
+	// URL import printed checks out with the same keys, no web server needed.
+	u := res.Repositories["main"]
+	if want := source.MirrorIndexURL(mirror, f.indexURL); u != want {
+		t.Fatalf("repository URL %q, want %q", u, want)
+	}
+	loaded, _, _, err := repo.LoadRepository(ctx, repo.DefaultFetchers(), v1.RepositorySpec{URL: u, PublicKeys: []string{string(f.pub)}, PlainHTTPRegistries: []string{mirrorHost}}, v1.RepositoryStatus{}, time.Now())
+	if err != nil || len(loaded.Packages["app"].Versions) != 1 {
+		t.Fatalf("index from the mirror: %v", err)
+	}
 	// Importing twice is fine: copies are by digest.
 	if _, err := Import(ctx, v, ImportOptions{Mirror: mirror, Push: source.PushOptions{PlainHTTP: true}}); err != nil {
 		t.Fatalf("second import: %v", err)
