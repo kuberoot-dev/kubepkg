@@ -36,6 +36,7 @@ import (
 	"github.com/kuberoot-dev/kubepkg/pkg/controller"
 	"github.com/kuberoot-dev/kubepkg/pkg/repo"
 	"github.com/kuberoot-dev/kubepkg/pkg/resolve"
+	"github.com/kuberoot-dev/kubepkg/pkg/workload"
 )
 
 // RenderFormats are the formats Render writes.
@@ -141,7 +142,7 @@ func Render(ctx context.Context, store *repo.Store, policy repo.Policy, reqs []r
 // the values the packages requiring one pass to its components.
 func resolveFresh(ctx context.Context, store *repo.Store, policy repo.Policy, reqs []resolve.Request, variant string) (map[string]resolve.Release, []string, map[string]string, map[string]map[string]map[string]any, error) {
 	cat := store.Catalog(ctx, variant, policy)
-	st := resolve.State{Packages: map[string]resolve.Installed{}, APIs: assumedAPIs(cat)}
+	st := resolve.State{Packages: map[string]resolve.Installed{}, APIs: assumedAPIs(cat), Provided: assumedWorkloads(cat)}
 	p, err := resolve.Resolve(cat, st, reqs)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -183,6 +184,22 @@ func assumedAPIs(cat resolve.Catalog) map[string]bool {
 			for _, q := range r.Requires {
 				if strings.HasPrefix(q.Capability, resolve.APIPrefix) && !provided[q.Capability] {
 					out[strings.TrimPrefix(q.Capability, resolve.APIPrefix)] = true
+				}
+			}
+		}
+	}
+	return out
+}
+
+// assumedWorkloads takes the kinds of workload the catalog requires as
+// provided, like assumedAPIs: the tool the output goes to runs them.
+func assumedWorkloads(cat resolve.Catalog) map[string]bool {
+	out := map[string]bool{}
+	for _, rs := range cat {
+		for _, r := range rs {
+			for _, q := range r.Requires {
+				if workload.IsCluster(q.Capability) {
+					out[q.Capability] = true
 				}
 			}
 		}

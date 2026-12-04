@@ -31,11 +31,19 @@ import (
 
 	"github.com/kuberoot-dev/kubepkg/api/v1"
 	"github.com/kuberoot-dev/kubepkg/pkg/resolve"
+	"github.com/kuberoot-dev/kubepkg/pkg/workload"
 )
 
 // APIs lists group versions the API server serves, for "api:" capabilities.
 type APIs interface {
 	Served(ctx context.Context) (map[string]bool, error)
+}
+
+// Workloads lists the kinds of workload the cluster runs, for "workload:"
+// and "app:" capabilities (see package workload). An APIs that implements
+// it fills State.Provided.
+type Workloads interface {
+	Workloads(ctx context.Context) (map[string]bool, error)
 }
 
 // DiscoveryAPIs caches discovery for a short while: every reconcile asks,
@@ -47,6 +55,28 @@ type DiscoveryAPIs struct {
 	mu      sync.Mutex
 	fetched time.Time
 	cache   map[string]bool
+
+	workloadsFetched time.Time
+	workloads        map[string]bool
+}
+
+// Workloads implements Workloads.
+func (d *DiscoveryAPIs) Workloads(ctx context.Context) (map[string]bool, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	ttl := d.TTL
+	if ttl == 0 {
+		ttl = 30 * time.Second
+	}
+	if d.workloads != nil && time.Since(d.workloadsFetched) < ttl {
+		return d.workloads, nil
+	}
+	out, err := workload.FromCluster(ctx, d.Client)
+	if err != nil {
+		return nil, err
+	}
+	d.workloads, d.workloadsFetched = out, time.Now()
+	return out, nil
 }
 
 // Served implements APIs.
@@ -122,6 +152,13 @@ func ClusterState(ctx context.Context, c client.Reader, apis APIs) (resolve.Stat
 			return st, err
 		}
 		st.APIs = served
+		if w, ok := apis.(Workloads); ok {
+			provided, err := w.Workloads(ctx)
+			if err != nil {
+				return st, err
+			}
+			st.Provided = provided
+		}
 	}
 	return st, nil
 }
