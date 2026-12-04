@@ -1,0 +1,4 @@
+# The module, filled in by the test from the module it builds.
+module:
+  url: ""
+  sha256: ""

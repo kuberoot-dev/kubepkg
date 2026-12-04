@@ -1,0 +1,9 @@
+apiVersion: uncontained.dev/v1alpha1
+kind: Program
+metadata:
+  name: hello-wasm
+spec:
+  restartPolicy: Always
+  wasm:
+    url: {{ required "module.url" .Values.module.url | quote }}
+    sha256: {{ required "module.sha256" .Values.module.sha256 | quote }}

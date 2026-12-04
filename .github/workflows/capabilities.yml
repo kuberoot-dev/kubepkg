@@ -1,0 +1,130 @@
+name: workload-capabilities
+# Packages that need a kind of workload, and clusters that provide one
+# (docs/guides/workloads.md), on one runner: a kuberoot router on a QEMU/KVM
+# machine (generic control plane, no pods) and the uncontained core with a
+# machine and its container module. Records the scene as an asciinema cast
+# and checks what it showed (test/e2e/capabilities/run.sh).
+on:
+  workflow_dispatch:
+    inputs:
+      router_run:
+        description: kuberoot-dev/kuberoot run whose artifact image-router-after is booted
+        default: '47247400268'
+      uncontained_ref:
+        description: tym83/uncontained ref the core is built from
+        default: main
+  pull_request:
+    paths:
+      - pkg/workload/**
+      - pkg/cli/workloads.go
+      - pkg/controller/workloads.go
+      - test/e2e/capabilities/**
+      - .github/workflows/capabilities.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      STAND: /opt/unc
+      OUT: ${{ github.workspace }}/out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kuberoot-dev/kuberoot
+          path: kuberoot
+      - uses: actions/checkout@v4
+        with:
+          repository: tym83/uncontained
+          ref: ${{ inputs.uncontained_ref || 'main' }}
+          path: uncontained
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: azure/setup-helm@v4
+      - uses: actions/download-artifact@v5
+        with:
+          name: image-router-after
+          path: router-image
+          repository: kuberoot-dev/kuberoot
+          run-id: ${{ inputs.router_run || '47247400268' }}
+          github-token: ${{ github.token }}
+      - name: tools
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y qemu-system-x86 qemu-utils ovmf asciinema conntrack >/dev/null
+          curl -fsSL -o /tmp/agg https://github.com/asciinema/agg/releases/download/v1.5.0/agg-x86_64-unknown-linux-gnu
+          sudo install -m 0755 /tmp/agg /usr/local/bin/agg
+          sudo kuberoot/hack/e2e/bridge.sh "$USER"
+          sudo mkdir -p /mnt/router /mnt/tmp && sudo chown "$USER" /mnt/router /mnt/tmp
+      - name: build kubepkg and uncontained
+        run: |
+          go build -o bin/ ./cmd/kubepkg ./cmd/kubepkg-operator
+          cd uncontained
+          mkdir -p out
+          v=-X=k8s.io/component-base/version
+          ld="$v.gitVersion=v1.37.3 $v.gitMajor=1 $v.gitMinor=37 $v.gitTreeState=clean $v.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          go build -ldflags "$ld" -o out/ ./cmd/uncontained-apiserver ./cmd/uncontained-agent ./cmd/kubectl-uncontained
+          go build -o out/unc-module-mirror ./deploy/module/mirror
+          sudo mkdir -p $STAND && sudo cp -r out $STAND/ours
+      - name: kuberoot router
+        env:
+          TMPDIR: /mnt/tmp
+        run: test/e2e/capabilities/router.sh up router-image /mnt/router kuberoot
+      - name: uncontained core, a machine, the module's processes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          sudo -E S=$STAND uncontained/deploy/module/stand.sh fetch pki core
+          sudo -E bash -c '
+            set -euo pipefail
+            export KUBECONFIG=$STAND/admin.kubeconfig PATH=$STAND/bin:$STAND/ours:$PATH
+            n=$(hostname | tr A-Z a-z)
+            (umask 077; kubectl-uncontained join $n > $STAND/agent.join)
+            systemd-run --quiet --unit unc-agent $STAND/ours/uncontained-agent -join-file $STAND/agent.join -state-dir /var/lib/unc-agent
+            kubectl wait --for=jsonpath="{.status.conditions[0].status}"=True machine/$n --timeout=90s
+            kubectl get machines -o wide'
+          sudo -E S=$STAND uncontained/deploy/module/stand.sh module regfile
+      - name: repository, CRDs and operator
+        env:
+          ROUTER_KUBECONFIG: /mnt/router/router.kubeconfig
+          MODULE: ${{ github.workspace }}/uncontained/deploy/module/stand.sh
+        run: test/e2e/capabilities/run.sh setup
+      - name: record
+        env:
+          ROUTER_KUBECONFIG: /mnt/router/router.kubeconfig
+          MODULE: ${{ github.workspace }}/uncontained/deploy/module/stand.sh
+        run: test/e2e/capabilities/run.sh record
+      - name: check
+        env:
+          ROUTER_KUBECONFIG: /mnt/router/router.kubeconfig
+          MODULE: ${{ github.workspace }}/uncontained/deploy/module/stand.sh
+        run: |
+          cat $OUT/r8-01-kubepkg-capabilities.txt
+          test/e2e/capabilities/run.sh check
+      - name: diagnostics
+        if: always()
+        run: |
+          mkdir -p $OUT/logs
+          cp /mnt/router/n1/console.log $OUT/logs/router-console.log 2>/dev/null || true
+          for u in unc-core unc-agent unc-mod-apiserver unc-mod-kubelet unc-mod-containerd; do sudo journalctl -u $u --no-pager > $OUT/logs/$u.log 2>&1 || true; done
+          export KUBECONFIG=$OUT/work/kubeconfig
+          kubectl --context uncontained get packages.kubepkg.dev,machines,programs,runs -A -o wide > $OUT/logs/state.txt 2>&1 || true
+          kubectl --context uncontained get packages.kubepkg.dev -o yaml >> $OUT/logs/state.txt 2>&1 || true
+          sudo rm -rf $OUT/work/cache
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workload-capabilities
+          retention-days: 30
+          path: |
+            out/*.cast
+            out/*.gif
+            out/*.txt
+            out/operator.log
+            out/logs/
