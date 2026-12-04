@@ -352,8 +352,13 @@ func editChartCRDs(chart string, exclude []Selector, patches []Patch) error {
 		if err != nil || d.IsDir() || filepath.Base(filepath.Dir(p)) != "crds" {
 			return err
 		}
-		if _, err := os.Stat(filepath.Join(filepath.Dir(filepath.Dir(p)), "Chart.yaml")); err != nil {
+		chartFile := filepath.Join(filepath.Dir(filepath.Dir(p)), "Chart.yaml")
+		_, err = os.Stat(chartFile)
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil // a crds directory that is not a chart's
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", chartFile, err)
 		}
 		switch filepath.Ext(p) {
 		case ".yaml", ".yml", ".json":

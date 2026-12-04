@@ -73,7 +73,8 @@ func AcceptedBySchema(platform map[string]any, chartDir string) (map[string]any,
 	if chartDir == "" || len(platform) == 0 {
 		return platform, nil
 	}
-	raw, err := os.ReadFile(filepath.Join(chartDir, "values.schema.json"))
+	schemaFile := filepath.Join(chartDir, "values.schema.json")
+	raw, err := os.ReadFile(schemaFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		return platform, nil
 	}
@@ -86,8 +87,9 @@ func AcceptedBySchema(platform map[string]any, chartDir string) (map[string]any,
 		PatternProperties    map[string]json.RawMessage `json:"patternProperties"`
 	}
 	if err := json.Unmarshal(raw, &schema); err != nil {
-		// Helm will report a broken schema; nothing to filter by.
-		return platform, nil
+		// Helm would refuse the chart for the same schema; saying so here
+		// names the file instead of filtering by nothing.
+		return nil, fmt.Errorf("%s: %w", schemaFile, err)
 	}
 	if schema.AdditionalProperties == nil || *schema.AdditionalProperties {
 		return platform, nil

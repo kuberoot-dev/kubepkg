@@ -101,7 +101,7 @@ func checkServed(cfg *rest.Config, group string) error {
 	}
 	groups, err := dc.ServerGroups()
 	if err != nil {
-		return nil // let the request itself report it
+		return fmt.Errorf("read the API groups of the cluster at %s: %w", cfg.Host, err)
 	}
 	for _, g := range groups.Groups {
 		if g.Name != group {
