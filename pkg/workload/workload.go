@@ -66,17 +66,19 @@ var podKinds = map[string]bool{
 }
 
 // PodObjects lists the Pod-bearing objects in rendered manifests as
-// "Kind name" or "Kind namespace/name", sorted. Documents that are not
-// objects (comments, notes) are skipped.
-func PodObjects(docs []string) []string {
+// "Kind namespace/name", sorted; an object that names no namespace is in
+// namespace. Documents that are not objects (comments, notes) are skipped,
+// and so are Helm test hooks, which run only on helm test.
+func PodObjects(docs []string, namespace string) []string {
 	seen := map[string]bool{}
 	for _, doc := range docs {
 		for _, part := range splitDocuments(doc) {
 			var obj struct {
 				Kind     string `json:"kind"`
 				Metadata struct {
-					Name      string `json:"name"`
-					Namespace string `json:"namespace"`
+					Name        string            `json:"name"`
+					Namespace   string            `json:"namespace"`
+					Annotations map[string]string `json:"annotations"`
 				} `json:"metadata"`
 				Items []json.RawMessage `json:"items"`
 			}
@@ -88,17 +90,21 @@ func PodObjects(docs []string) []string {
 				for _, it := range obj.Items {
 					inner = append(inner, string(it))
 				}
-				for _, o := range PodObjects(inner) {
+				for _, o := range PodObjects(inner, namespace) {
 					seen[o] = true
 				}
 				continue
 			}
-			if !podKinds[obj.Kind] {
+			if !podKinds[obj.Kind] || helmTest(obj.Metadata.Annotations["helm.sh/hook"]) {
 				continue
 			}
+			ns := obj.Metadata.Namespace
+			if ns == "" {
+				ns = namespace
+			}
 			name := obj.Metadata.Name
-			if obj.Metadata.Namespace != "" {
-				name = obj.Metadata.Namespace + "/" + name
+			if ns != "" {
+				name = ns + "/" + name
 			}
 			seen[obj.Kind+" "+name] = true
 		}
@@ -109,6 +115,18 @@ func PodObjects(docs []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// helmTest reports whether a helm.sh/hook annotation makes the object a
+// test, which helm install does not create.
+func helmTest(hooks string) bool {
+	for _, h := range strings.Split(hooks, ",") {
+		switch strings.TrimSpace(h) {
+		case "test", "test-success", "test-failure":
+			return true
+		}
+	}
+	return false
 }
 
 func splitDocuments(doc string) []string {

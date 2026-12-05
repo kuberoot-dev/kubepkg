@@ -17,6 +17,8 @@ limitations under the License.
 package controller
 
 import (
+	"sort"
+
 	"github.com/kuberoot-dev/kubepkg/api/v1"
 	"github.com/kuberoot-dev/kubepkg/pkg/backend"
 	"github.com/kuberoot-dev/kubepkg/pkg/build"
@@ -51,18 +53,19 @@ func (r *PackageReconciler) missingWorkload(pkg *v1.Package, v *v1.Variant, st r
 // their values and lists the Pod-bearing objects in them. A chart that
 // does not render without the values kept in Secrets is left out.
 func PodObjectsOf(comps []backend.Component) []string {
-	var docs []string
+	var out []string
 	for _, c := range comps {
 		if c.ChartDir == "" {
 			continue
 		}
-		out, err := build.RenderChart(c.ChartDir, c.Values)
+		docs, err := build.RenderRelease(c.ChartDir, c.Values, c.ReleaseName, c.Namespace)
 		if err != nil {
 			continue
 		}
-		docs = append(docs, out...)
+		out = append(out, workload.PodObjects(docs, c.Namespace)...)
 	}
-	return workload.PodObjects(docs)
+	sort.Strings(out)
+	return out
 }
 
 func capabilities(reqs []resolve.Requirement) []string {

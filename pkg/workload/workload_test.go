@@ -52,13 +52,23 @@ items:
 `, `apiVersion: uncontained.dev/v1alpha1
 kind: Program
 metadata: {name: hello}
+`, `apiVersion: v1
+kind: Pod
+metadata:
+  name: podinfo-test
+  annotations: {"helm.sh/hook": "test"}
+`, `apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  annotations: {"helm.sh/hook": "pre-install,pre-upgrade"}
 `, "NOTES: not yaml: [", ""}
-	got := PodObjects(docs)
-	want := []string{"CronJob backup", "Deployment demo/podinfo", "Pod one"}
+	got := PodObjects(docs, "apps")
+	want := []string{"CronJob apps/backup", "Deployment demo/podinfo", "Job apps/migrate", "Pod apps/one"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("PodObjects = %v, want %v", got, want)
 	}
-	if PodObjects([]string{"kind: ConfigMap\nmetadata: {name: x}"}) == nil {
+	if PodObjects([]string{"kind: ConfigMap\nmetadata: {name: x}"}, "") == nil {
 		t.Fatal("no objects must be an empty list, not nil")
 	}
 }

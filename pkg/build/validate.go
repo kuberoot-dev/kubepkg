@@ -192,6 +192,12 @@ func renderChart(dir string) ([]string, error) { return RenderChart(dir, nil) }
 // install would, and returns the documents it installs: templates of the
 // chart and its enabled subcharts, and their crds/ directories.
 func RenderChart(dir string, values map[string]any) ([]string, error) {
+	return RenderRelease(dir, values, "validate", "validate")
+}
+
+// RenderRelease renders a chart like RenderChart, as the release name in
+// namespace.
+func RenderRelease(dir string, values map[string]any, name, namespace string) ([]string, error) {
 	if values == nil {
 		values = map[string]any{}
 	}
@@ -208,7 +214,7 @@ func RenderChart(dir string, values map[string]any) ([]string, error) {
 	if err := chartutilv2.ProcessDependencies(ch, values); err != nil {
 		return nil, err
 	}
-	vals, err := util.ToRenderValues(ch, values, common.ReleaseOptions{Name: "validate", Namespace: "validate", IsInstall: true}, common.DefaultCapabilities)
+	vals, err := util.ToRenderValues(ch, values, common.ReleaseOptions{Name: name, Namespace: namespace, IsInstall: true}, common.DefaultCapabilities)
 	if err != nil {
 		return nil, err
 	}

@@ -105,7 +105,8 @@ func checkWorkloads(ctx context.Context, c client.Client, store *repo.Store, pol
 			if comp.Install == nil {
 				continue
 			}
-			bc := backend.Component{Package: s.Name, Name: comp.Name, Values: s.Passed.Values[comp.Name]}
+			bc := backend.Component{Package: s.Name, Name: comp.Name, ReleaseName: controller.ReleaseName(*comp),
+				Namespace: comp.Install.Namespace, Values: s.Passed.Values[comp.Name]}
 			if _, err := prep.Prepare(ctx, src, v, comp, &bc); err != nil {
 				return fmt.Errorf("look at what %s runs: %w", s.Name, err)
 			}
