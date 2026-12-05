@@ -45,8 +45,13 @@ setup() {
   echo "=== kubeconfig with the contexts router and uncontained"
   sudo cat "$STAND/admin.kubeconfig" >"$W/core.kubeconfig"
   cp "$ROUTER_KUBECONFIG" "$W/router.kubeconfig"
-  kubectl --kubeconfig "$W/core.kubeconfig" config rename-context "$(kubectl --kubeconfig "$W/core.kubeconfig" config current-context)" uncontained >/dev/null
-  kubectl --kubeconfig "$W/router.kubeconfig" config rename-context "$(kubectl --kubeconfig "$W/router.kubeconfig" config current-context)" router >/dev/null
+  rename() { # kubeconfig name
+    local cur
+    cur=$(kubectl --kubeconfig "$1" config current-context)
+    [ "$cur" = "$2" ] || kubectl --kubeconfig "$1" config rename-context "$cur" "$2" >/dev/null
+  }
+  rename "$W/core.kubeconfig" uncontained
+  rename "$W/router.kubeconfig" router
   # Cluster and user names may clash between the two files.
   python3 - "$W/router.kubeconfig" "$W/core.kubeconfig" <<'PY'
 import sys, yaml
