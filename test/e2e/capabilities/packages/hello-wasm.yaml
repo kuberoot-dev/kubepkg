@@ -14,5 +14,5 @@ spec:
         - {capability: "workload:wasm"}
       components:
         - name: hello
-          chart: {repository: "http://__HOST__:8080/charts", name: hello-wasm, version: 1.0.0}
+          chart: {repository: "http://__HOST__/charts", name: hello-wasm, version: 1.0.0}
           install: {namespace: hello-wasm}

@@ -38,7 +38,7 @@ setup() {
   helm repo index "$www/charts" --url "http://$HOST:$PORT/charts"
   setsid nohup python3 -m http.server "$PORT" --bind 0.0.0.0 -d "$www" >"$W/http.log" 2>&1 < /dev/null &
   for _ in $(seq 30); do curl -fs "http://$HOST:$PORT/charts/index.yaml" >/dev/null && break; sleep 1; done
-  for f in "$HERE"/packages/*.yaml; do sed "s/__HOST__/$HOST/" "$f" >"$W/dist/$(basename "$f")"; done
+  for f in "$HERE"/packages/*.yaml; do sed "s/__HOST__/$HOST:$PORT/" "$f" >"$W/dist/$(basename "$f")"; done
   kubepkg repo keygen "$W/key" >/dev/null
   kubepkg repo index "$W/dist" -o "$www/index.yaml" --sign-key "$W/key.key"
 

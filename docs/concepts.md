@@ -57,6 +57,8 @@ The people who maintain a repository build its packages from **recipes**. A reci
 
 A capability is a name that stands for a feature rather than a package. A package `provides` capabilities, and others require them. Capabilities of the form `api:<group>/<version>` are also satisfied when the cluster already serves that API, so something installed outside kubepkg still counts. For example, a monitoring stack already installed in the cluster satisfies `api:monitoring.coreos.com/v1`.
 
+Capabilities of the form `workload:<kind>` and `app:<name>` say what kind of workload a package runs, and only the cluster provides them. `workload:container` holds when the cluster serves pods and nodes. `workload:process`, `workload:wasm` and `app:<name>` hold when machines that joined the cluster report that they run OS processes, WebAssembly modules or an installed application. A package whose charts contain pods needs `workload:container` even when it does not say so. [Kinds of workload](guides/workloads.md) explains how this works on clusters that run no pods.
+
 ## Meta packages
 
 A package with requirements and no components is a **meta package**. It names a set of packages and their versions: a distribution, or a profile such as "virtualization". Installing it installs its members. Upgrading it moves each member to the version the new meta package requires.
