@@ -205,6 +205,10 @@ func (r *PackageReconciler) reconcile(ctx context.Context, pkg *v1.Package) (ctr
 		setReady(pkg, metav1.ConditionFalse, "InvalidConfiguration", err.Error())
 		return ctrl.Result{}, nil
 	}
+	if msg, blocked := r.missingWorkload(pkg, v, st, d); blocked {
+		setReady(pkg, metav1.ConditionFalse, v1.ReasonRequirementsNotMet, msg)
+		return ctrl.Result{RequeueAfter: waitRequeue}, nil
+	}
 
 	revs, err := r.revisions(ctx, pkg.Name)
 	if err != nil {

@@ -31,6 +31,8 @@ import (
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
+
+	"github.com/kuberoot-dev/kubepkg/pkg/workload"
 )
 
 // Unversioned is the version of a package that declares none.
@@ -122,6 +124,19 @@ type State struct {
 	Packages map[string]Installed
 	// APIs holds served group versions, e.g. "cert-manager.io/v1".
 	APIs map[string]bool
+	// Provided holds the kinds of workload and the applications the
+	// cluster itself provides (see package workload), e.g.
+	// "workload:container".
+	Provided map[string]bool
+}
+
+// ClusterProvides reports whether the cluster itself satisfies a
+// capability: an API it serves, or a kind of workload it runs.
+func (st State) ClusterProvides(capability string) bool {
+	if strings.HasPrefix(capability, APIPrefix) {
+		return st.APIs[strings.TrimPrefix(capability, APIPrefix)]
+	}
+	return st.Provided[capability]
 }
 
 // Satisfies reports whether version meets constraint. An empty constraint
@@ -198,7 +213,7 @@ func Check(reqs []Requirement, st State) ([]Unmet, error) {
 			}
 			continue
 		}
-		if strings.HasPrefix(r.Capability, APIPrefix) && st.APIs[strings.TrimPrefix(r.Capability, APIPrefix)] {
+		if st.ClusterProvides(r.Capability) {
 			continue
 		}
 		found, ready := false, false
@@ -216,6 +231,8 @@ func Check(reqs []Requirement, st State) ([]Unmet, error) {
 		case ready:
 		case found:
 			out = append(out, Unmet{r, "provider not ready"})
+		case !r.Optional && workload.IsCluster(r.Capability):
+			out = append(out, Unmet{r, "the cluster does not provide it; " + workload.Hint(r.Capability)})
 		case !r.Optional:
 			out = append(out, Unmet{r, "no installed package provides it"})
 		}

@@ -331,8 +331,12 @@ func (cl *cluster) plan(ctx context.Context, f planFlags, args []string, stderr 
 	if err != nil {
 		return nil, nil, err
 	}
-	steps, err := Plan(ctx, c, store, cl.policy, &controller.DiscoveryAPIs{Client: dc}, f.variant, parseRequests(args))
-	return c, steps, err
+	apis := &controller.DiscoveryAPIs{Client: dc}
+	steps, err := Plan(ctx, c, store, cl.policy, apis, f.variant, parseRequests(args))
+	if err != nil {
+		return c, steps, err
+	}
+	return c, steps, checkWorkloads(ctx, c, store, cl.policy, apis, steps)
 }
 
 func planCmd(cl *cluster) *cobra.Command {

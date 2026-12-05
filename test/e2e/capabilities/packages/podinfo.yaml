@@ -1,0 +1,14 @@
+apiVersion: kubepkg.dev/v1
+kind: PackageSource
+metadata:
+  name: podinfo
+  annotations:
+    kubepkg.dev/description: A tiny web application that runs in pods
+spec:
+  version: 6.9.2
+  variants:
+    - name: default
+      components:
+        - name: podinfo
+          chart: {repository: oci://ghcr.io/stefanprodan/charts, name: podinfo, version: 6.9.2}
+          install: {namespace: podinfo}

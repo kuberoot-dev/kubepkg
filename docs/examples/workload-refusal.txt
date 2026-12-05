@@ -1,0 +1,5 @@
+$ kubepkg --context router install podinfo --yes
+error: podinfo needs workload:container, which this cluster does not provide: it serves no pods and nodes.
+These objects run pods:
+  Deployment podinfo/podinfo
+To provide it: install the container module (kubectl apply its ResourceDelegation and APIServices), or use a cluster that runs pods.

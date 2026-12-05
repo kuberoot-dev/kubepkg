@@ -1,0 +1,5 @@
+apiVersion: v2
+name: hello-wasm
+description: A WebAssembly module that greets from every machine that runs WebAssembly
+version: 1.0.0
+appVersion: 1.0.0

@@ -23,6 +23,8 @@ import (
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
+
+	"github.com/kuberoot-dev/kubepkg/pkg/workload"
 )
 
 // Catalog holds every published release, by package name.
@@ -235,7 +237,7 @@ func (s *search) variantFor(g goal) (string, error) {
 }
 
 func (s *search) solveCapability(g goal, rest []goal, chosen map[string]Release, cons map[string][]goal, requested map[string]bool) (map[string]Release, map[string][]goal, bool) {
-	if strings.HasPrefix(g.capability, APIPrefix) && s.st.APIs[strings.TrimPrefix(g.capability, APIPrefix)] {
+	if s.st.ClusterProvides(g.capability) {
 		return s.solve(rest, chosen, cons, requested)
 	}
 	for _, name := range sortedKeys(chosen) {
@@ -254,6 +256,10 @@ func (s *search) solveCapability(g goal, rest []goal, chosen map[string]Release,
 	// Pull in a provider. Each provider package is tried in name order; the
 	// version is then chosen like any other package goal.
 	providers := s.providers(g.capability)
+	if len(providers) == 0 && workload.IsCluster(g.capability) {
+		s.fail(fmt.Sprintf("%s requires %s, which this cluster does not provide; to provide it: %s", g.origin, g.capability, workload.Hint(g.capability)))
+		return nil, nil, false
+	}
 	if len(providers) == 0 {
 		s.fail(fmt.Sprintf("nothing provides %s (needed by %s)", g.capability, g.origin))
 		return nil, nil, false

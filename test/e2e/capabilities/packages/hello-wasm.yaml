@@ -1,0 +1,18 @@
+apiVersion: kubepkg.dev/v1
+kind: PackageSource
+metadata:
+  name: hello-wasm
+  annotations:
+    kubepkg.dev/description: A WebAssembly module that greets from every machine that runs WebAssembly
+spec:
+  version: 1.0.0
+  variants:
+    - name: default
+      # Runs on uncontained machines, not in pods: said explicitly, so
+      # kubepkg does not look for pods in the chart.
+      requires:
+        - {capability: "workload:wasm"}
+      components:
+        - name: hello
+          chart: {repository: "http://__HOST__/charts", name: hello-wasm, version: 1.0.0}
+          install: {namespace: hello-wasm}
